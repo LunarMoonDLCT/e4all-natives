@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 env:
-  IROH_JAVA_REPOSITORY: vgskye/iroh-java
-  IROH_JAVA_REF: b2962105b4ebbef296b147b37c63436121ca798d
+  IROH_JAVA_REPOSITORY: Synquox/iroh-java
+  IROH_JAVA_REF: 148580823375e16dbeb75fed4706121f25c6a36d
 
 jobs:
   build-desktop:
