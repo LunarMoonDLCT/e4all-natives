@@ -1,12 +1,14 @@
 # e4all native libraries
 
-This repository builds and publishes the native library used by e4all. Desktop releases use tags named `natives-<version>` and include all six platform files, `manifest-desktop.json`, and `desktop-hashes.properties`.
+This repository builds and publishes the native libraries used by e4all. Pushing a tag named `natives-<version>` builds every platform from pinned source and publishes one release containing all libraries, `manifest.json`, and `native-hashes.properties`.
 
-x64 clients continue to use the e4mc CDN through the existing `iroh-java` loader. ARM64 clients download their native from this repository's GitHub Releases.
+The native JNI libraries are built with Rust release LTO (`lto = "fat"`, `codegen-units = 1`) and stripped symbols:
 
-The workflow builds the `vgskye/iroh-java` Rust source at the commit set in the `IROH_JAVA_REF` Actions variable. Push a `natives-<version>` tag to build and publish a desktop release. Android uses separate `natives-android-<version>` releases.
+- Windows x64 and ARM64 (`windows-x64`, `windows-aarch64`)
+- Linux x64 and ARM64 (`linux-x64`, `linux-aarch64`)
+- macOS x64 and ARM64 (`macos-x64`, `macos-aarch64`)
+- Android ARM64 (`android-arm64-v8a`, Bionic, NDK r27b, API 21)
 
+All targets are compiled from the pinned `iroh-java` source commit in the workflow (`IROH_JAVA_REF`). Android is compiled from source with the Android NDK and the `aarch64-linux-android` Rust target. No prebuilt binaries are extracted from other jars and no e4mc CDN files are referenced.
 
-## Android releases
-
-Android releases use tags named `natives-android-<version>` and contain `manifest-android.json`. They are independent of desktop releases. Run `scripts/publish-android-release.py <existing-android-jar> --version <version>` to extract the existing files unchanged, generate per-file hashes, and publish the release. Use `--no-publish` to review the files first. This script does not build native libraries.
+The release tag and source commit are the inputs for reproducible bundling in the mod build: the mod pins the release version and verifies every downloaded build-time artifact against the published SHA-256 hashes before packing it into the mod jar.

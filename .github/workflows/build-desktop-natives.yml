@@ -1,4 +1,4 @@
-name: Build and publish desktop natives
+name: Build and publish natives
 
 on:
   push:
@@ -8,8 +8,12 @@ on:
 permissions:
   contents: write
 
+env:
+  IROH_JAVA_REPOSITORY: vgskye/iroh-java
+  IROH_JAVA_REF: b2962105b4ebbef296b147b37c63436121ca798d
+
 jobs:
-  build:
+  build-desktop:
     strategy:
       fail-fast: false
       matrix:
@@ -46,134 +50,88 @@ jobs:
             ext: dylib
     runs-on: ${{ matrix.runner }}
     steps:
-      - name: Require pinned iroh-java source ref
-        shell: bash
-        env:
-          IROH_JAVA_REF: ${{ vars.IROH_JAVA_REF }}
-        run: test -n "$IROH_JAVA_REF" || { echo 'Set repository variable IROH_JAVA_REF to a reviewed commit or tag.'; exit 1; }
       - name: Check out pinned iroh-java source
         uses: actions/checkout@v4
         with:
-          repository: vgskye/iroh-java
-          ref: ${{ vars.IROH_JAVA_REF }}
+          repository: ${{ env.IROH_JAVA_REPOSITORY }}
+          ref: ${{ env.IROH_JAVA_REF }}
           path: iroh-java
-      - name: Install stable Rust
+      - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Build JNI library
+        with:
+          toolchain: 1.98.0
+      - name: Build release JNI library
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_RELEASE_STRIP: symbols
         run: cargo build --locked --manifest-path iroh-java/rust/Cargo.toml --release
       - name: Stage release asset
         shell: bash
         run: |
+          set -euo pipefail
           version="${GITHUB_REF_NAME#natives-}"
           mkdir -p dist
-          if [[ "${{ matrix.os }}" == windows ]]; then source=iroh-java/rust/target/release/iroh_java.dll
-          else source=iroh-java/rust/target/release/libiroh_java.${{ matrix.ext }}; fi
+          if [[ "${{ matrix.os }}" == windows ]]; then
+            source=iroh-java/rust/target/release/iroh_java.dll
+          else
+            source=iroh-java/rust/target/release/libiroh_java.${{ matrix.ext }}
+          fi
           test -f "$source"
-          cp "$source" "dist/e4all-native-${version}-${{ matrix.os }}-${{ matrix.arch }}.${{ matrix.ext }}"
+          cp "$source" "dist/e4all-native-${version}-${{ matrix.key }}.${{ matrix.ext }}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.key }}
           path: dist/*
           if-no-files-found: error
 
-  build-windows-arm64-quiche:
-    runs-on: windows-11-arm
+  build-android-arm64:
+    runs-on: ubuntu-24.04
     steps:
-      - name: Check out pinned netty-incubator-codec-quic source
+      - name: Check out pinned iroh-java source
         uses: actions/checkout@v4
         with:
-          repository: vgskye/netty-incubator-codec-quic
-          ref: adb76feb04d014ad5fd00e5727b78ac5ada9e1fb
-          path: netty-quic
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Install stable Rust for Windows ARM64
+          repository: ${{ env.IROH_JAVA_REPOSITORY }}
+          ref: ${{ env.IROH_JAVA_REF }}
+          path: iroh-java
+      - name: Install pinned Rust toolchain with Android target
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-pc-windows-msvc
-      - name: Configure MSVC ARM64 environment
-        uses: ilammy/msvc-dev-cmd@v1
+          toolchain: 1.98.0
+          targets: aarch64-linux-android
+      - name: Set up Android NDK r27b
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
         with:
-          arch: arm64
-      - name: Ensure Ninja is available
-        shell: pwsh
+          ndk-version: r27b
+      - name: Build release JNI library for Android arm64
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_RELEASE_STRIP: symbols
         run: |
-          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
-            python -m pip install ninja
-          }
-      - name: Build BoringSSL and Quiche for Windows ARM64
-        shell: pwsh
+          set -euo pipefail
+          toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$toolchain/aarch64-linux-android21-clang"
+          export AR_aarch64_linux_android="$toolchain/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$toolchain/aarch64-linux-android21-clang"
+          cargo build --locked --manifest-path iroh-java/rust/Cargo.toml --release --target aarch64-linux-android
+      - name: Stage release asset
+        shell: bash
         run: |
-          $ErrorActionPreference = "Stop"
-          $work = (Get-Location).Path
-
-          git clone https://boringssl.googlesource.com/boringssl boringssl
-          Push-Location boringssl
-          git checkout cccf8525db8a57153d3cb3e22efed2db4b71a8ab
-          Pop-Location
-
-          cmake -B bssl-build -S boringssl -GNinja `
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo `
-            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
-            -DCMAKE_SYSTEM_PROCESSOR=ARM64 `
-            -DOPENSSL_NO_ASM=ON
-          cmake --build bssl-build --target ssl crypto
-
-          New-Item -ItemType Directory -Force -Path "bssl-home\build\RelWithDebInfo" | Out-Null
-          Copy-Item "bssl-build\ssl.lib" "bssl-home\build\RelWithDebInfo\ssl.lib"
-          Copy-Item "bssl-build\crypto.lib" "bssl-home\build\RelWithDebInfo\crypto.lib"
-          Copy-Item -Recurse "boringssl\include" "bssl-home\include"
-
-          git clone https://github.com/cloudflare/quiche.git quiche
-          Push-Location quiche
-          git checkout 5ea8d8e3569c1ed34b895e2211e62791e77c29ab
-          $env:DEBUG = "true"
-          $env:OPT_LEVEL = "3"
-          $env:QUICHE_BSSL_PATH = "$work\bssl-home"
-          cargo build -p quiche --features "ffi qlog" --release --target aarch64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Pop-Location
-      - name: Compile netty-quiche JNI DLL for Windows ARM64
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $work = (Get-Location).Path
-          $version = $env:GITHUB_REF_NAME -replace '^natives-', ''
-
-          New-Item -ItemType Directory -Force -Path "jni-util","dist" | Out-Null
-          Invoke-WebRequest -Uri "https://repo1.maven.org/maven2/io/netty/netty-jni-util/0.0.9.Final/netty-jni-util-0.0.9.Final-sources.jar" -OutFile "jni-util.jar"
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          [System.IO.Compression.ZipFile]::ExtractToDirectory("$work\jni-util.jar", "$work\jni-util")
-
-          $cDir = "$work\netty-quic\codec-native-quic\src\main\c"
-          $outDll = "$work\dist\e4all-quiche-$version-windows-aarch64.dll"
-          $javaInc = "$env:JAVA_HOME\include"
-          $javaWinInc = "$env:JAVA_HOME\include\win32"
-          $bsslInc = "$work\bssl-home\include"
-          $quicheInc = "$work\quiche\quiche\include"
-          $jniUtilInc = "$work\jni-util"
-          $sslLib = "$work\bssl-home\build\RelWithDebInfo\ssl.lib"
-          $cryptoLib = "$work\bssl-home\build\RelWithDebInfo\crypto.lib"
-          $quicheLib = "$work\quiche\target\aarch64-pc-windows-msvc\release\quiche.lib"
-
-          cl.exe /nologo /LD /O2 /MT /W3 /wd4091 `
-            /I"$javaInc" /I"$javaWinInc" /I"$bsslInc" /I"$quicheInc" /I"$jniUtilInc" /I"$cDir" `
-            "$cDir\netty_quic_boringssl.c" "$cDir\netty_quic_quiche.c" "$jniUtilInc\netty_jni_util.c" `
-            /Fe:"$outDll" `
-            /link "$sslLib" "$cryptoLib" "$quicheLib" ntdll.lib ws2_32.lib crypt32.lib bcrypt.lib userenv.lib synchronization.lib advapi32.lib
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path $outDll)) { throw "Missing $outDll" }
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#natives-}"
+          mkdir -p dist
+          source=iroh-java/rust/target/aarch64-linux-android/release/libiroh_java.so
+          test -f "$source"
+          cp "$source" "dist/e4all-native-${version}-android-arm64-v8a.so"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-aarch64-quiche
+          name: android-arm64-v8a
           path: dist/*
           if-no-files-found: error
 
   publish:
-    needs: [build, build-windows-arm64-quiche]
+    needs: [build-desktop, build-android-arm64]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -185,11 +143,15 @@ jobs:
         with:
           python-version: '3.x'
       - name: Generate manifest and pinned hashes
-        run: python scripts/generate-hashes.py
+        run: python scripts/generate-manifest.py
         env:
+          NATIVE_VERSION: ${{ github.ref_name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-      - name: Publish desktop assets
+      - name: Publish native assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" dist/* --title "Desktop natives ${GITHUB_REF_NAME#natives-}" --notes "Desktop JNI libraries built from the pinned iroh-java and netty-incubator-codec-quic sources. Android releases use a separate tag and are not modified."
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "Natives ${GITHUB_REF_NAME#natives-}" \
+            --notes "Native JNI libraries and checksum manifest built from pinned iroh-java source ${IROH_JAVA_REF} and published for reproducible bundling."
