@@ -22,7 +22,10 @@ EXPECTED = {
 
 def main():
     tag = os.environ.get("GITHUB_REF_NAME", "")
-    version = os.environ.get("NATIVE_VERSION") or tag.removeprefix("natives-")
+    configured_version = os.environ.get("NATIVE_VERSION", "")
+    if configured_version.startswith("natives-"):
+        configured_version = configured_version.removeprefix("natives-")
+    version = configured_version or tag.removeprefix("natives-")
     repository = os.environ.get("GITHUB_REPOSITORY", "Synquox/e4all-natives")
     if not version:
         raise SystemExit("Set NATIVE_VERSION or run on a natives-<version> tag")
