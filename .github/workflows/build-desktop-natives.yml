@@ -10,7 +10,7 @@ permissions:
 
 env:
   IROH_JAVA_REPOSITORY: Synquox/iroh-java
-  IROH_JAVA_REF: 148580823375e16dbeb75fed4706121f25c6a36d
+  IROH_JAVA_REF: d429f94f6053dd4a022a43ae24d0dfbdc9cc75a7
 
 jobs:
   build-desktop:
