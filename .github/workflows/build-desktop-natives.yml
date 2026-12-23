@@ -1,9 +1,12 @@
 name: Build and publish natives
 
 on:
-  push:
-    tags:
-      - 'natives-[0-9]*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag'
+        required: true
+        default: 'natives-1'
 
 permissions:
   contents: write
@@ -69,7 +72,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#natives-}"
+          raw_ver="${{ inputs.version }}"
+          version="${raw_ver#natives-}"
           mkdir -p dist
           if [[ "${{ matrix.os }}" == windows ]]; then
             source=iroh-java/rust/target/release/iroh_java.dll
@@ -119,7 +123,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#natives-}"
+          raw_ver="${{ inputs.version }}"
+          version="${raw_ver#natives-}"
           mkdir -p dist
           source=iroh-java/rust/target/aarch64-linux-android/release/libiroh_java.so
           test -f "$source"
@@ -145,13 +150,16 @@ jobs:
       - name: Generate manifest and pinned hashes
         run: python scripts/generate-manifest.py
         env:
-          NATIVE_VERSION: ${{ github.ref_name }}
+          NATIVE_VERSION: ${{ inputs.version }}
           GITHUB_REPOSITORY: ${{ github.repository }}
       - name: Publish native assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "${GITHUB_REF_NAME}" dist/* \
-            --title "Natives ${GITHUB_REF_NAME#natives-}" \
+          raw_ver="${{ inputs.version }}"
+          tag_name="natives-${raw_ver#natives-}"
+          version="${raw_ver#natives-}"
+          gh release create "$tag_name" dist/* \
+            --title "Natives ${version}" \
             --notes "Native JNI libraries and checksum manifest built from pinned iroh-java source ${IROH_JAVA_REF} and published for reproducible bundling."
