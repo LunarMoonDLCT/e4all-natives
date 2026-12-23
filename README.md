@@ -12,3 +12,4 @@ The native JNI libraries are built with Rust release LTO (`lto = "fat"`, `codege
 All targets are compiled from the pinned `iroh-java` source commit in the workflow (`IROH_JAVA_REF`). Android is compiled from source with the Android NDK and the `aarch64-linux-android` Rust target. No prebuilt binaries are extracted from other jars and no e4mc CDN files are referenced.
 
 The release tag and source commit are the inputs for reproducible bundling in the mod build: the mod pins the release version and verifies every downloaded build-time artifact against the published SHA-256 hashes before packing it into the mod jar.
+
