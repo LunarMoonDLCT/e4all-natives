@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  IROH_JAVA_REPOSITORY: Synquox/iroh-java
+  IROH_JAVA_REPOSITORY: LunarMoonDLCT/iroh-java-fork
   IROH_JAVA_REF: 45ab4c3f9b856dda2d1a656d7ef4291ec80e3760
 
 jobs:
