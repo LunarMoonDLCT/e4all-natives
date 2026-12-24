@@ -47,7 +47,7 @@ jobs:
             arch: x64
             ext: dylib
           - key: macos-aarch64
-            runner: macos-latest
+            runner: macos-15
             os: macos
             arch: aarch64
             ext: dylib
