@@ -6,14 +6,14 @@ on:
       version:
         description: 'Version tag'
         required: true
-        default: 'natives-1'
+        default: 'natives-2'
 
 permissions:
   contents: write
 
 env:
   IROH_JAVA_REPOSITORY: LunarMoonDLCT/iroh-java-fork
-  IROH_JAVA_REF: 45ab4c3f9b856dda2d1a656d7ef4291ec80e3760
+  IROH_JAVA_REF: 8ece81b8757524f868a2c865316d256f1a32a7d4
 
 jobs:
   build-desktop:
@@ -47,7 +47,7 @@ jobs:
             arch: x64
             ext: dylib
           - key: macos-aarch64
-            runner: macos-15
+            runner: macos-latest
             os: macos
             arch: aarch64
             ext: dylib
